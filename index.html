@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tracker Fantasy</title>
+
+<style>
+body {
+  font-family: 'Trebuchet MS', fantasy;
+  background: radial-gradient(circle, #2a1a1f, #0d0d12);
+  color: #f5e6c8;
+  text-align: center;
+}
+
+h1 {
+  color: gold;
+  text-shadow: 0 0 10px orange;
+}
+
+.container {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px;
+}
+
+.player {
+  background: #1b1b2f;
+  border: 2px solid #444;
+  border-radius: 15px;
+  padding: 15px;
+  width: 320px;
+}
+
+.active {
+  box-shadow: 0 0 20px gold;
+  border: 2px solid gold;
+}
+
+.box {
+  width: 50px;
+  height: 50px;
+  border: 2px solid gold;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 5px;
+  cursor: pointer;
+  font-size: 22px;
+}
+
+select, input, button {
+  margin: 5px;
+  padding: 8px;
+  border-radius: 8px;
+  border: none;
+}
+
+.deleteBtn {
+  margin-top: 10px;
+  background: darkred;
+  color: white;
+  cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<h1>⚔️ Tracker Fantasy ⚔️</h1>
+
+<input id="name" placeholder="Imię gracza">
+<button onclick="addPlayer()">Dodaj gracza</button>
+<button onclick="nextTurn()">➡️ Tura</button>
+
+<div id="players" class="container"></div>
+
+<script>
+
+let players = JSON.parse(localStorage.getItem('players') || '[]');
+let turn = Number(localStorage.getItem('turn') || 0);
+
+/* 🧙 KLASY */
+const classesList = [
+"Wojownik",
+"Strażnik",
+"Łowca",
+"Złodziej",
+"Czarodziej",
+"Bard"
+];
+
+/* 💾 SAVE */
+function save(){
+  localStorage.setItem('players', JSON.stringify(players));
+  localStorage.setItem('turn', turn);
+}
+
+/* FIX TURNU */
+if(turn >= players.length){
+  turn = 0;
+  save();
+}
+
+/* ➕ DODAJ GRACZA */
+function addPlayer(){
+  let name = document.getElementById('name').value;
+  if(!name) return;
+  if(players.length >= 6) return;
+
+  players.push({
+    name,
+    actions:[false,false,false],
+    attack:0,
+    challenge:0,
+    dice:0,
+    modifiers:0,
+    monsters:0,
+    heroes:[]
+  });
+
+  document.getElementById('name').value = "";
+  save();
+  render();
+}
+
+/* ❌ USUWANIE GRACZA */
+function deletePlayer(i){
+  let name = players[i].name;
+  if(!confirm(`Czy na pewno chcesz usunąć gracza "${name}"?`)) return;
+
+  players.splice(i,1);
+
+  if(turn >= players.length){
+    turn = 0;
+  }
+
+  save();
+  render();
+}
+
+/* 🔁 AKCJE */
+function toggleAction(p,a){
+  players[p].actions[a] = !players[p].actions[a];
+  save();
+  render();
+}
+
+/* ➡️ TURA */
+function nextTurn(){
+  if(players.length === 0) return;
+
+  players[turn].actions = [false,false,false];
+  turn = (turn + 1) % players.length;
+
+  save();
+  render();
+}
+
+/* ➕ ZMIANY */
+function change(p,key,delta){
+  players[p][key] += delta;
+  if(players[p][key] < 0) players[p][key] = 0;
+  save();
+  render();
+}
+
+/* 🧙 BOHATER */
+function addHero(p){
+  let sel = document.getElementById('hero'+p);
+  if(sel.value) players[p].heroes.push(sel.value);
+  save();
+  render();
+}
+
+function removeHero(p,i){
+  players[p].heroes.splice(i,1);
+  save();
+  render();
+}
+
+function countClasses(arr){
+  return [...new Set(arr)].length;
+}
+
+/* 🏆 WIN */
+function checkWin(p){
+  if(p.monsters >= 3) return "🐉 " + p.name + " wygrał";
+  if(countClasses(p.heroes) >= 6) return "🧙 " + p.name + " wygrał";
+  return null;
+}
+
+/* 🎨 PROSTE IKONY */
+function icon(cls){
+  const map = {
+    "Wojownik":"⚔️",
+    "Strażnik":"🛡️",
+    "Łowca":"🏹",
+    "Złodziej":"🗡️",
+    "Czarodziej":"🔮",
+    "Bard":"🎵"
+  };
+  return map[cls] || "❔";
+}
+
+/* 🎮 RENDER */
+function render(){
+  let c = document.getElementById('players');
+  c.innerHTML = "";
+
+  players.forEach((p,i)=>{
+
+    let win = checkWin(p);
+
+    let div = document.createElement('div');
+    div.className = 'player' + (i===turn ? ' active' : '');
+
+    div.innerHTML = `
+      <h3>${p.name}</h3>
+
+      ${win ? `<h2>${win}</h2>` : ''}
+
+      ${p.actions.map((a,ai)=>
+        `<div class="box" onclick="toggleAction(${i},${ai})">${a?'X':''}</div>`
+      ).join('')}
+
+      <div>🐉 ${p.monsters}
+        <button onclick="change(${i},'monsters',1)">+</button>
+        <button onclick="change(${i},'monsters',-1)">-</button>
+      </div>
+
+      <hr>
+
+      ⚔️ Atak ${p.attack}
+      <button onclick="change(${i},'attack',1)">+</button>
+      <button onclick="change(${i},'attack',-1)">-</button>
+
+      <br>
+
+      🎯 Wyzwania ${p.challenge}
+      <button onclick="change(${i},'challenge',1)">+</button>
+      <button onclick="change(${i},'challenge',-1)">-</button>
+
+      <br>
+
+      🎲 Kości ${p.dice}
+      <button onclick="change(${i},'dice',1)">+</button>
+      <button onclick="change(${i},'dice',-1)">-</button>
+
+      <br>
+
+      🎯 Modyfikatory ${p.modifiers}
+      <button onclick="change(${i},'modifiers',1)">+</button>
+      <button onclick="change(${i},'modifiers',-1)">-</button>
+
+      <hr>
+
+      <h4>🧙 Bohaterowie</h4>
+      <select id="hero${i}">
+        ${classesList.map(c=>`<option>${c}</option>`).join('')}
+      </select>
+      <button onclick="addHero(${i})">Dodaj</button>
+
+      <div>
+        ${p.heroes.map((h,hi)=>
+          `<div>${icon(h)} ${h}
+            <button onclick="removeHero(${i},${hi})">Usuń</button>
+          </div>`
+        ).join('')}
+      </div>
+
+      <div>Unikalne klasy: ${countClasses(p.heroes)}</div>
+
+      <hr>
+
+      <button class="deleteBtn" onclick="deletePlayer(${i})">
+        ❌ Usuń gracza
+      </button>
+    `;
+
+    c.appendChild(div);
+  });
+}
+
+render();
+
+</script>
+
+</body>
+</html>
